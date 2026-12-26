@@ -1,5 +1,6 @@
-import { describe, expect } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { runMarkdownTests } from './utils'
+import { astToMarkdown, markdownToAST } from './utils/markdown'
 
 describe('Attributes', () => {
   runMarkdownTests({
@@ -105,5 +106,35 @@ describe('Attributes', () => {
         },
       },
     },
+  })
+
+  describe('array and object values', () => {
+    const stringify = async (type: string, attributes: Record<string, any>) => {
+      const node = type === 'inlineCode'
+        ? { type, value: 'code', attributes }
+        : { type, name: 'comp', attributes, children: [] }
+      const markdown = await astToMarkdown({ ast: { type: 'root', children: [{ type: 'paragraph', children: [node] }] }, frontmatter: {} })
+      return markdown.trim()
+    }
+
+    test.each(['class', 'className'])('writes each item of a `%s` array as its own class', async (key) => {
+      expect(await stringify('textComponent', { [key]: ['a', 'b'] })).toBe(':comp{.a.b}')
+      expect(await stringify('inlineCode', { [key]: ['a', 'b'] })).toBe('`code`{.a.b}')
+    })
+
+    test('writes objects and arrays as bound JSON', async () => {
+      expect(await stringify('textComponent', { meta: { x: 1 }, list: [1, 2] })).toBe(':comp{:list=\'[1,2]\' :meta=\'{"x":1}\'}')
+    })
+
+    test('does not add a second colon to a key that is already bound', async () => {
+      expect(await stringify('textComponent', { ':meta': { x: 1 } })).toBe(':comp{:meta=\'{"x":1}\'}')
+      expect(await stringify('textComponent', { ':list': [1] })).toBe(':comp{:list=\'[1]\'}')
+    })
+
+    test('keeps the value when the markdown is parsed again', async () => {
+      const meta = { text: 'I\'d love to', nested: { list: ['a', 1, null] } }
+      const { ast } = await markdownToAST(await stringify('textComponent', { meta })) as any
+      expect(JSON.parse(ast.children[0].attributes[':meta'])).toEqual(meta)
+    })
   })
 })

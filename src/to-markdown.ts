@@ -250,7 +250,7 @@ export default (opts: RemarkMDCOptions = {}) => {
           id = shortcut.test(value) ? '#' + value : quoted('id', value)
         }
         else if (key === 'class' || key === 'className') {
-          value = Array.isArray(attrs[key]) ? (attrs[key] as string[]).join(' ') : value
+          value = Array.isArray(attr[1]) ? attr[1].join(' ') : value
           value = value.split(/[\t\n\r ]+/g).filter(Boolean)
           classesFull = []
           classes = []
@@ -263,14 +263,14 @@ export default (opts: RemarkMDCOptions = {}) => {
           classesFull = classesFull.length ? quoted('class', classesFull.join(' ')) : ''
           classes = classes.length ? '.' + classes.join('.') : ''
         }
+        else if (typeof attr[1] === 'object') {
+          values.push(bound(key.startsWith(':') ? key : `:${key}`, JSON.stringify(attr[1])))
+        }
         else if (key.startsWith(':') && value === 'true') {
           values.push(key.slice(1))
         }
         else if (key.startsWith(':') && isValidJSON(value)) {
-          values.push(`${key}='${value.replace(/([^/])'/g, '$1\\\'')}'`)
-        }
-        else if (typeof attr[1] === 'object') {
-          values.push(quoted(key, JSON.stringify(value)))
+          values.push(bound(key, value))
         }
         else {
           values.push(quoted(key, value))
@@ -291,6 +291,10 @@ export default (opts: RemarkMDCOptions = {}) => {
     }
 
     return values.length ? '{' + values.join(' ') + '}' : ''
+
+    function bound(key: string, json: string) {
+      return `${key}='${json.replace(/([^/])'/g, '$1\\\'')}'`
+    }
 
     function quoted(key: string, value: string) {
       return key + '=' + quote + stringifyEntitiesLight(value, { subset }) + quote

@@ -240,22 +240,26 @@ function tokenize(this: TokenizeContext, effects: Effects, ok: State, nok: State
       return effects.attempt(
         { tokenize: tokenizeSectionClosing, partial: true },
         sectionOpen,
-        chunkStart,
+        checkClosingFence,
       )(code)
     }
 
-    /**
-     * disable splitting inner sections
-     */
-    if (code === Codes.colon) {
-      return effects.attempt(
-        { tokenize: tokenizeClosingFence, partial: true },
-        after,
-        chunkStart,
-      )(code)
-    }
+    return checkClosingFence(code)
 
-    return chunkStart(code)
+    function checkClosingFence(code: Code): State | undefined {
+      /**
+       * disable splitting inner sections
+       */
+      if (code === Codes.colon || code === Codes.space) {
+        return effects.attempt(
+          { tokenize: tokenizeClosingFence, partial: true },
+          after,
+          chunkStart,
+        )(code)
+      }
+
+      return chunkStart(code)
+    }
   }
 
   function dentendIndentedCommponent(code: Code): State | undefined {
@@ -294,9 +298,10 @@ function tokenize(this: TokenizeContext, effects: Effects, ok: State, nok: State
         return lineStartAfterPrefix(code2)
       }, 'linePrefix', containerIndentSize + 1)(code)
     }
-    // When containerIndentSize is 0 and inside a code fence, bypass the indented-component
-    // check — fence content must never trigger sub-component detection.
-    if (visitingCodeFenced) {
+    // When containerIndentSize is 0 and inside a code fence or a child container,
+    // bypass the indented-component check — fence content must never trigger
+    // sub-component detection, and child containers handle their own indentation.
+    if (visitingCodeFenced || childContainersSequenceSize.length > 0) {
       return lineStartAfterPrefix(code)
     }
 
@@ -386,15 +391,7 @@ function tokenize(this: TokenizeContext, effects: Effects, ok: State, nok: State
         size++
         return closingSequence
       }
-      if (childContainersSequenceSize.length) {
-        if (size === childContainersSequenceSize[childContainersSequenceSize.length - 1]) {
-          childContainersSequenceSize.pop()
-        }
-        return nok(code)
-      }
-
-      // it is important to match sequence
-      if (size !== sizeOpen) {
+      if (size < ContainerSequenceSize) {
         return nok(code)
       }
       effects.exit('componentContainerSequence')
@@ -403,6 +400,16 @@ function tokenize(this: TokenizeContext, effects: Effects, ok: State, nok: State
 
     function closingSequenceEnd(code: Code): State | undefined {
       if (code === null || markdownLineEnding(code)) {
+        if (childContainersSequenceSize.length) {
+          if (size === childContainersSequenceSize[childContainersSequenceSize.length - 1]) {
+            childContainersSequenceSize.pop()
+          }
+          return nok(code)
+        }
+        // it is important to match sequence
+        if (size !== sizeOpen) {
+          return nok(code)
+        }
         effects.exit('componentContainerFence')
         return ok(code)
       }

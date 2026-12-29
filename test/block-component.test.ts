@@ -757,3 +757,36 @@ describe('block-component', () => {
     },
   })
 })
+
+describe('nested yaml props after blank line (#164)', () => {
+  it('preserves YAML indentation inside nested containers after a blank line', async () => {
+    const markdown = [
+      '::u-page-section',
+      '  :::u-page-grid',
+      '',
+      '    ::::u-page-card',
+      '    ---',
+      '    ui:',
+      '      footer: space-x-2',
+      '    ---',
+      '    ::::',
+      '  :::',
+      '::',
+    ].join('\n')
+
+    const { unified } = await import('unified')
+    const { default: remarkParse } = await import('remark-parse')
+    const { default: remarkMDC } = await import('../src')
+
+    const processor = unified().use(remarkParse).use(remarkMDC)
+    const ast: any = processor.runSync(processor.parse(markdown))
+    const grid = ast.children[0].children[0]
+    const card = grid.children[0]
+    expect(card.name).toBe('u-page-card')
+    expect(card.fmAttributes).toEqual({
+      ui: {
+        footer: 'space-x-2',
+      },
+    })
+  })
+})
